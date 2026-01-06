@@ -1,16 +1,33 @@
 DEFINE_UI_PARAMS(stops, Stops, DCTLUI_SLIDER_INT, 1, 1, 10, 2)
-DEFINE_UI_PARAMS(transferFunc, Transfer Function, DCTLUI_COMBO_BOX, 0, {lin,arric3,slog3}, {Linear,ARRI LogC3,S-Log3})
+DEFINE_UI_PARAMS(transferFunc, Transfer Function, DCTLUI_COMBO_BOX, 0, {lin,arric4,slog3}, {Linear,ARRI LogC4,S-Log3})
 DEFINE_UI_PARAMS(checkRamp, Ramp, DCTLUI_CHECK_BOX, 1)
 DEFINE_UI_PARAMS(drawCard, Show Middle Gray Card, DCTLUI_CHECK_BOX, 1)
 __DEVICE__ float3 transfer(float in, int func){
 	float out;
+	float a = (_powf(2, 18)-16)*(1/117.45);
+	float b = 0.90713587487781036168132942326491;
+	float c = 0.09286412512218963831867057673509;
+	float slope = (7*_logf(2)*_powf(2,7-14*c/b))/a*b;
+	float threshold = (_powf(2, 14*(-c /b)+6)-64)/a;
+	//////////////
+	//	Linear	//
+	//////////////
 	if(func==lin){
 		return make_float3(in, in, in);
 	}
+	///////////////////
+	//	Sony S-Log3  //
+	///////////////////
 	else if(func==slog3){
-		if(in >= 0.01125000){out = (420.0 + _log10f((in + 0.01) / (0.18 + 0.01)) * 261.5) / 1023.0;}
-		else{out = (in * (171.2102946929 - 95.0)/0.01125000 + 95.0)/1023.0;}
-	}else{return make_float3(in, in, in);}//else just return linear
+		if(in < 0.01125000){out = (in * (171.2102946929 - 95.0)/0.01125000 + 95.0)/1023.0;}
+		else{out = (420.0 + _log10f((in + 0.01) / (0.18 + 0.01)) * 261.5) / 1023.0;}}
+	//////////////////
+	//	ARRI LogC4  //
+	//////////////////
+	else if(func==arric4){
+		if(in < threshold){out = (in-threshold)/slope;}
+		else{out =((_log2f(a*in+64)-6)/14)*b+c;}}
+	else{return make_float3(in, in, in);}
 	return make_float3(out,out,out);
 }
 __DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B){
