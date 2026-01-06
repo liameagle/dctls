@@ -1,0 +1,41 @@
+DEFINE_UI_PARAMS(stops, Stops, DCTLUI_SLIDER_INT, 1, 1, 10, 2)
+DEFINE_UI_PARAMS(transferFunc, Transfer Function, DCTLUI_COMBO_BOX, 0, {lin,arric3,slog3}, {Linear,ARRI LogC3,S-Log3})
+DEFINE_UI_PARAMS(checkRamp, Ramp, DCTLUI_CHECK_BOX, 1)
+DEFINE_UI_PARAMS(drawCard, Show Middle Gray Card, DCTLUI_CHECK_BOX, 1)
+__DEVICE__ float3 transfer(float in, int func){
+	float out;
+	if(func==lin){
+		return make_float3(in, in, in);
+	}
+	else if(func==slog3){
+		if(in >= 0.01125000){out = (420.0 + _log10f((in + 0.01) / (0.18 + 0.01)) * 261.5) / 1023.0;}
+		else{out = (in * (171.2102946929 - 95.0)/0.01125000 + 95.0)/1023.0;}
+	}else{return make_float3(in, in, in);}//else just return linear
+	return make_float3(out,out,out);
+}
+__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B){
+    float x = (float)p_X / (p_Width - 1);
+    float y = (float)p_Y / (p_Height - 1);
+	float in = 0.18f;
+	float3 draw_output = make_float3(in, in, in);
+	float step_width = 1.0f / stops;
+	int offset = stops / 2;
+	//Exponential Ramp
+	if(0.0f<= y && y <= 0.5f){
+		float3 val = transfer(_exp2f((float)x/step_width-3.0f-offset), transferFunc);
+		draw_output = val;
+	}
+	//Exponential Steps
+	if(0.5f<= y && y <= 1.0f){
+		int curr_step = (int)(x / step_width);
+		float3 val = transfer(_exp2f(curr_step-2.48f-offset), transferFunc);
+		draw_output = val;
+	}
+	//Draw Card
+	if(drawCard){
+		if(0.25f <= x && x <= 0.75f && 0.33f <= y && y <= 0.66f){
+			draw_output = transfer(in,transferFunc);
+		}
+	}
+	return draw_output;
+}
